@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Finly — Transaction Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#F4F1EC;--surface:#FFFFFF;--surface2:#EDEAE3;--border:#DDD9D0;
+  --text:#18160F;--text2:#6A6459;--text3:#A09890;
+  --green:#1A6647;--green-bg:#E4F2EC;
+  --red:#B02828;--red-bg:#FAEAEA;
+  --amber:#7A5000;--amber-bg:#FEF3D8;
+  --blue:#1E3F7A;--blue-bg:#E8EEF8;
+  --accent:#2C3E6B;
+  --mono:'DM Mono',monospace;
+  --head:'Syne',sans-serif;
+  --sans:'DM Sans',sans-serif;
+}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:100vh}
+
+/* HEADER */
+header{background:var(--surface);border-bottom:1px solid var(--border);padding:1rem 2rem;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
+.logo{font-family:var(--head);font-size:1.4rem;font-weight:700;letter-spacing:-0.03em;color:var(--accent)}
+.logo em{color:var(--green);font-style:normal}
+.version{font-family:var(--mono);font-size:0.65rem;color:var(--text3);background:var(--surface2);padding:0.2rem 0.6rem;border-radius:20px;border:1px solid var(--border)}
+
+main{max-width:980px;margin:0 auto;padding:2.5rem 1.5rem 5rem}
+
+/* UPLOAD SCREEN */
+#upload-screen{}
+.hero-label{font-family:var(--mono);font-size:0.7rem;letter-spacing:0.12em;color:var(--text3);text-transform:uppercase;margin-bottom:0.75rem}
+.hero-title{font-family:var(--head);font-size:2.4rem;font-weight:700;line-height:1.15;color:var(--text);margin-bottom:0.75rem;letter-spacing:-0.02em}
+.hero-sub{font-size:0.95rem;color:var(--text2);line-height:1.7;margin-bottom:2.5rem;max-width:480px}
+
+.drop-zone{border:1.5px dashed var(--border);border-radius:16px;background:var(--surface);padding:2.5rem 2rem;cursor:pointer;transition:all 0.2s;max-width:560px;text-align:center}
+.drop-zone:hover,.drop-zone.over{border-color:var(--accent);background:var(--blue-bg)}
+.drop-icon{font-size:2.2rem;margin-bottom:0.75rem}
+.drop-title{font-weight:500;font-size:1rem;margin-bottom:0.3rem}
+.drop-hint{font-family:var(--mono);font-size:0.72rem;color:var(--text3)}
+#file-in{display:none}
+
+.chips{display:flex;gap:0.5rem;margin-top:1.25rem;flex-wrap:wrap;justify-content:center}
+.chip{font-family:var(--mono);font-size:0.65rem;padding:0.25rem 0.65rem;border-radius:20px;background:var(--surface2);color:var(--text2);border:1px solid var(--border)}
+
+.divider{display:flex;align-items:center;gap:1rem;max-width:560px;margin:1.5rem 0;color:var(--text3);font-size:0.8rem;font-family:var(--mono)}
+.divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--border)}
+
+textarea#paste{width:100%;max-width:560px;min-height:100px;padding:0.85rem 1rem;border:1px solid var(--border);border-radius:12px;font-family:var(--mono);font-size:0.78rem;background:var(--surface);color:var(--text);resize:vertical;outline:none;line-height:1.6;transition:border-color 0.15s}
+textarea#paste:focus{border-color:var(--accent)}
+textarea#paste::placeholder{color:var(--text3)}
+
+.analyze-btn{margin-top:1rem;padding:0.85rem 2.5rem;background:var(--accent);color:#fff;border:none;border-radius:10px;font-family:var(--head);font-size:1rem;font-weight:600;cursor:pointer;transition:opacity 0.15s;letter-spacing:-0.01em}
+.analyze-btn:hover{opacity:0.88}
+
+.sample-link{font-family:var(--mono);font-size:0.72rem;color:var(--text3);margin-left:1rem;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.sample-link:hover{color:var(--accent)}
+
+/* DASHBOARD */
+#dash-screen{display:none}
+
+.dash-header{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:2rem;flex-wrap:wrap;gap:1rem}
+.dash-period{font-family:var(--mono);font-size:0.68rem;letter-spacing:0.1em;color:var(--text3);text-transform:uppercase;margin-bottom:0.3rem}
+.dash-title{font-family:var(--head);font-size:1.9rem;font-weight:700;letter-spacing:-0.02em}
+.back-btn{font-family:var(--mono);font-size:0.72rem;color:var(--text2);background:none;border:1px solid var(--border);border-radius:8px;padding:0.45rem 1rem;cursor:pointer;transition:all 0.15s}
+.back-btn:hover{border-color:var(--text2);color:var(--text)}
+
+/* KPI CARDS */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:1.25rem}
+@media(max-width:700px){.kpi-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:400px){.kpi-grid{grid-template-columns:1fr}}
+
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:1.2rem 1.3rem}
+.kpi-label{font-family:var(--mono);font-size:0.62rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--text3);margin-bottom:0.55rem}
+.kpi-val{font-family:var(--head);font-size:1.75rem;font-weight:700;line-height:1;letter-spacing:-0.02em;margin-bottom:0.3rem}
+.kpi-sub{font-size:0.75rem;color:var(--text3);font-family:var(--mono)}
+.kpi-val.g{color:var(--green)}.kpi-val.r{color:var(--red)}.kpi-val.b{color:var(--blue)}
+
+/* SECONDARY KPIs */
+.kpi2-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:1.25rem}
+@media(max-width:600px){.kpi2-grid{grid-template-columns:1fr}}
+.kpi2{background:var(--surface2);border-radius:12px;padding:1rem 1.2rem;display:flex;align-items:center;gap:0.85rem}
+.kpi2-icon{font-size:1.4rem;flex-shrink:0}
+.kpi2-label{font-family:var(--mono);font-size:0.62rem;letter-spacing:0.08em;text-transform:uppercase;color:var(--text3);margin-bottom:0.2rem}
+.kpi2-val{font-family:var(--head);font-size:1.1rem;font-weight:600;letter-spacing:-0.01em}
+
+/* CHARTS */
+.charts-row{display:grid;grid-template-columns:1.5fr 1fr;gap:1rem;margin-bottom:1.25rem}
+@media(max-width:660px){.charts-row{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:1.25rem 1.4rem}
+.card-label{font-family:var(--mono);font-size:0.62rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--text3);margin-bottom:1rem}
+
+.legend{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;font-size:11px;font-family:var(--mono);color:var(--text2)}
+.legend span{display:flex;align-items:center;gap:4px}
+.ldot{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+
+/* INSIGHTS */
+.insights-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1rem;margin-bottom:1.25rem}
+@media(max-width:600px){.insights-grid{grid-template-columns:1fr}}
+.insight{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1rem 1.2rem;display:flex;gap:0.75rem;align-items:flex-start}
+.insight-icon{font-size:1.2rem;flex-shrink:0;margin-top:1px}
+.insight-text{font-size:0.85rem;line-height:1.6;color:var(--text)}
+.insight-text strong{font-weight:500;color:var(--text);display:block;margin-bottom:0.2rem;font-size:0.88rem}
+
+/* TABLE */
+.table-wrap{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.table-head-row{padding:0.9rem 1.4rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem}
+.table-title{font-family:var(--mono);font-size:0.62rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--text3)}
+.filter-row{display:flex;gap:0.5rem}
+.filt-btn{font-family:var(--mono);font-size:0.68rem;padding:0.3rem 0.75rem;border:1px solid var(--border);border-radius:6px;background:none;color:var(--text2);cursor:pointer;transition:all 0.15s}
+.filt-btn.active,.filt-btn:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tx-scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{font-family:var(--mono);font-size:0.6rem;letter-spacing:0.08em;text-transform:uppercase;color:var(--text3);padding:0.65rem 1.4rem;background:var(--surface2);border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
+td{font-size:0.83rem;padding:0.7rem 1.4rem;border-bottom:1px solid var(--border);color:var(--text);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:var(--bg)}
+.amt{font-family:var(--mono);font-size:0.8rem;font-weight:500;text-align:right;white-space:nowrap}
+.amt.inc{color:var(--green)}.amt.exp{color:var(--red)}
+.cat-tag{font-family:var(--mono);font-size:0.62rem;padding:0.18rem 0.55rem;border-radius:20px;white-space:nowrap;display:inline-block}
+.tx-date{color:var(--text3);font-family:var(--mono);font-size:0.72rem}
+
+/* ERROR BANNER */
+#err-banner{display:none;background:var(--red-bg);border:1px solid #F0C0C0;border-radius:10px;padding:1rem 1.25rem;margin-bottom:1rem;font-size:0.88rem;color:var(--red)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">fin<em>ly</em></div>
+  <span class="version">v2.0 · no login needed</span>
+</header>
+
+<main>
+
+<!-- UPLOAD -->
+<div id="upload-screen">
+  <p class="hero-label">Personal Finance Dashboard</p>
+  <h1 class="hero-title">Drop your transactions.<br>See your money clearly.</h1>
+  <p class="hero-sub">Upload a CSV bank export or paste your transactions. Everything runs in your browser — no accounts, no API keys, no cost.</p>
+
+  <div class="drop-zone" id="dz" onclick="document.getElementById('file-in').click()">
+    <div class="drop-icon">📂</div>
+    <p class="drop-title">Drop CSV file or click to browse</p>
+    <p class="drop-hint" id="dz-hint">Supports any bank CSV export</p>
+    <input type="file" id="file-in" accept=".csv,.txt">
+  </div>
+  <div class="chips">
+    <span class="chip">Chase</span><span class="chip">Bank of America</span>
+    <span class="chip">Wells Fargo</span><span class="chip">Any bank CSV</span>
+  </div>
+
+  <div class="divider">or paste transactions</div>
+
+  <textarea id="paste" placeholder="Paste CSV rows or transaction text here…
+e.g.  2024-01-05, Starbucks, -4.80
+      2024-01-06, Salary, +3200.00
+      2024-01-07, Netflix, -15.99"></textarea>
+
+  <div style="display:flex;align-items:center;margin-top:1rem;flex-wrap:wrap;gap:0.5rem">
+    <button class="analyze-btn" onclick="analyze()">Analyze →</button>
+    <span class="sample-link" onclick="loadSample()">Load sample data</span>
+  </div>
+
+  <div id="err-banner"></div>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dash-screen">
+  <div class="dash-header">
+    <div>
+      <p class="dash-period" id="d-period">MONTHLY SUMMARY</p>
+      <h2 class="dash-title">Your Financial Overview</h2>
+    </div>
+    <button class="back-btn" onclick="reset()">← Upload new file</button>
+  </div>
+
+  <!-- PRIMARY KPIs -->
+  <div class="kpi-grid">
+    <div class="kpi">
+      <p class="kpi-label">Total Income</p>
+      <p class="kpi-val g" id="k-income">—</p>
+      <p class="kpi-sub" id="k-income-n">— credits</p>
+    </div>
+    <div class="kpi">
+      <p class="kpi-label">Total Expenses</p>
+      <p class="kpi-val r" id="k-expense">—</p>
+      <p class="kpi-sub" id="k-expense-n">— debits</p>
+    </div>
+    <div class="kpi">
+      <p class="kpi-label">Net Balance</p>
+      <p class="kpi-val" id="k-net">—</p>
+      <p class="kpi-sub" id="k-net-s">savings rate —</p>
+    </div>
+    <div class="kpi">
+      <p class="kpi-label">Transactions</p>
+      <p class="kpi-val b" id="k-count">—</p>
+      <p class="kpi-sub" id="k-avg">avg per transaction</p>
+    </div>
+  </div>
+
+  <!-- SECONDARY KPIs -->
+  <div class="kpi2-grid">
+    <div class="kpi2">
+      <div class="kpi2-icon">🏆</div>
+      <div><p class="kpi2-label">Top Spend Category</p><p class="kpi2-val" id="k-top-cat">—</p></div>
+    </div>
+    <div class="kpi2">
+      <div class="kpi2-icon">📅</div>
+      <div><p class="kpi2-label">Highest Spend Day</p><p class="kpi2-val" id="k-top-day">—</p></div>
+    </div>
+    <div class="kpi2">
+      <div class="kpi2-icon">🔁</div>
+      <div><p class="kpi2-label">Recurring Expenses</p><p class="kpi2-val" id="k-recurring">—</p></div>
+    </div>
+  </div>
+
+  <!-- CHARTS -->
+  <div class="charts-row">
+    <div class="card">
+      <p class="card-label">Spending by Category</p>
+      <div id="bar-leg" class="legend"></div>
+      <div style="position:relative;width:100%;height:220px">
+        <canvas id="barC" role="img" aria-label="Spending by category"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <p class="card-label">Expense Split</p>
+      <div id="pie-leg" class="legend"></div>
+      <div style="position:relative;width:100%;height:220px">
+        <canvas id="pieC" role="img" aria-label="Expense breakdown"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:1.25rem">
+    <p class="card-label">Daily Spending Trend</p>
+    <div id="line-leg" class="legend">
+      <span><span class="ldot" style="background:#1A6647"></span>Income</span>
+      <span><span class="ldot" style="background:#B02828"></span>Expenses</span>
+    </div>
+    <div style="position:relative;width:100%;height:180px">
+      <canvas id="lineC" role="img" aria-label="Daily income vs expenses"></canvas>
+    </div>
+  </div>
+
+  <!-- INSIGHTS -->
+  <div class="insights-grid" id="insights-grid"></div>
+
+  <!-- TABLE -->
+  <div class="table-wrap">
+    <div class="table-head-row">
+      <span class="table-title">All Transactions</span>
+      <div class="filter-row">
+        <button class="filt-btn active" onclick="filterTx('all',this)">All</button>
+        <button class="filt-btn" onclick="filterTx('income',this)">Income</button>
+        <button class="filt-btn" onclick="filterTx('expense',this)">Expenses</button>
+      </div>
+    </div>
+    <div class="tx-scroll">
+      <table><thead><tr>
+        <th>Date</th><th>Description</th><th>Category</th><th style="text-align:right">Amount</th>
+      </tr></thead>
+      <tbody id="tx-body"></tbody></table>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<script>
+// ── CATEGORY RULES ──────────────────────────────────────────────
+const CAT_RULES = [
+  ['Food & Dining',    /restaur|cafe|coffee|starbucks|mcdonald|subway|pizza|sushi|burger|donut|diner|grubhub|doordash|ubereats|chipotle|kfc|taco|wendys|panera/i],
+  ['Groceries',        /grocery|groceries|walmart|target|whole foods|trader joe|safeway|kroger|aldi|costco|publix|market|supermarket/i],
+  ['Transport',        /uber|lyft|taxi|transit|metro|bus|train|fuel|gas station|parking|toll|shell|chevron|bp |exxon|transport/i],
+  ['Shopping',         /amazon|ebay|shop|store|mall|fashion|clothing|apparel|bestbuy|best buy|apple store|nike|zara|h&m/i],
+  ['Entertainment',    /netflix|spotify|hulu|disney|youtube|cinema|movie|theatre|theater|game|steam|xbox|playstation|concert/i],
+  ['Bills & Utilities',/electric|water|internet|phone|bill|utility|utilities|comcast|at&t|verizon|t-mobile|insurance|rent|mortgage/i],
+  ['Health',           /pharmacy|drug|cvs|walgreens|hospital|clinic|doctor|dental|gym|fitness|health|medical/i],
+  ['Travel',           /airbnb|hotel|flight|airline|airways|booking|expedia|airfare|vacation|resort|delta|united|southwest/i],
+  ['Subscriptions',    /subscription|monthly|annual|premium|plan|membership|adobe|microsoft|google|icloud|dropbox/i],
+  ['Education',        /tuition|university|college|school|course|udemy|coursera|book|textbook|library/i],
+];
+
+function categorize(desc) {
+  const d = (desc || '').toLowerCase();
+  for (const [cat, rx] of CAT_RULES) if (rx.test(d)) return cat;
+  return 'Other';
+}
+
+const CAT_COLORS = {
+  'Food & Dining':'#D4920A','Groceries':'#5A8B1D','Transport':'#2A4A8B',
+  'Shopping':'#8B2A6B','Entertainment':'#1D6B8B','Bills & Utilities':'#6B3A1D',
+  'Health':'#1A6647','Travel':'#4A1D8B','Subscriptions':'#8B1D1D',
+  'Education':'#1D4A8B','Other':'#6A6459'
+};
+function cc(cat){ return CAT_COLORS[cat]||'#888' }
+
+// ── CSV PARSER ───────────────────────────────────────────────────
+function parseTransactions(raw) {
+  const txns = [];
+  // Try PapaParse first
+  const result = Papa.parse(raw.trim(), { skipEmptyLines: true, header: false });
+  const rows = result.data;
+
+  for (const row of rows) {
+    // Skip header rows
+    const first = (row[0]||'').toLowerCase().trim();
+    if (['date','transaction date','posted date','trans date'].includes(first)) continue;
+
+    let date='', desc='', amount=null;
+
+    if (row.length >= 3) {
+      // Try to find date, description, amount from columns
+      // Common formats: date, desc, amount  OR  date, desc, debit, credit
+      date = row[0]?.trim() || '';
+      desc = row[1]?.trim() || '';
+
+      if (row.length >= 4) {
+        // debit/credit columns
+        const debit  = parseFloat((row[2]||'').replace(/[$,\s]/g,''));
+        const credit = parseFloat((row[3]||'').replace(/[$,\s]/g,''));
+        if (!isNaN(credit) && credit > 0) amount = credit;
+        else if (!isNaN(debit) && debit > 0) amount = -debit;
+        else amount = parseAmt(row[2]);
+      } else {
+        amount = parseAmt(row[2]);
+      }
+    } else if (row.length === 2) {
+      desc = row[0]?.trim();
+      amount = parseAmt(row[1]);
+    }
+
+    if (amount === null || isNaN(amount) || desc === '') continue;
+
+    txns.push({
+      date: cleanDate(date),
+      desc: desc,
+      amount: Math.abs(amount),
+      type: amount >= 0 ? 'income' : 'expense',
+      category: amount < 0 ? categorize(desc) : 'Income',
+      raw: amount
+    });
+  }
+  return txns;
+}
+
+function parseAmt(s) {
+  if (!s) return null;
+  const v = parseFloat(s.toString().replace(/[$,\s]/g,''));
+  return isNaN(v) ? null : v;
+}
+
+function cleanDate(s) {
+  if (!s) return '';
+  // Try to parse and reformat
+  const d = new Date(s);
+  if (!isNaN(d.getTime())) return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+  return s;
+}
+
+// ── SAMPLE DATA ──────────────────────────────────────────────────
+function loadSample() {
+  document.getElementById('paste').value = `Date,Description,Amount
+2024-01-02,Salary Deposit,3500.00
+2024-01-03,Starbucks Coffee,-4.80
+2024-01-04,Whole Foods Market,-87.50
+2024-01-05,Netflix,-15.99
+2024-01-06,Uber Ride,-12.40
+2024-01-07,Amazon Purchase,-64.99
+2024-01-08,Electric Bill,-95.00
+2024-01-09,Chipotle,-13.25
+2024-01-10,Spotify,-9.99
+2024-01-11,Shell Gas Station,-55.00
+2024-01-12,Target Grocery,-102.30
+2024-01-13,Freelance Payment,800.00
+2024-01-14,Gym Membership,-45.00
+2024-01-15,Starbucks Coffee,-5.40
+2024-01-16,Uber Ride,-9.80
+2024-01-17,McDonald's,-8.75
+2024-01-18,Internet Bill,-65.00
+2024-01-19,Amazon Purchase,-29.99
+2024-01-20,Doordash,-22.50
+2024-01-21,Walgreens Pharmacy,-18.60
+2024-01-22,Salary Deposit,3500.00
+2024-01-23,Starbucks Coffee,-4.80
+2024-01-24,Whole Foods Market,-91.20
+2024-01-25,Uber Ride,-14.60
+2024-01-26,Disney+ Subscription,-13.99
+2024-01-27,Shell Gas Station,-52.00
+2024-01-28,Chipotle,-11.90
+2024-01-29,Phone Bill,-75.00
+2024-01-30,Nike Store,-89.00
+2024-01-31,Restaurant Dinner,-67.40`;
+  document.getElementById('dz-hint').textContent = 'Sample data loaded in text area below';
+}
+
+// ── MAIN ANALYZE ─────────────────────────────────────────────────
+let allTx = [];
+let barC, pieC, lineC;
+
+function showErr(msg) {
+  const b = document.getElementById('err-banner');
+  b.textContent = msg;
+  b.style.display = 'block';
+}
+
+function analyze() {
+  document.getElementById('err-banner').style.display = 'none';
+  let raw = '';
+
+  const fileIn = document.getElementById('file-in');
+  const pasteVal = document.getElementById('paste').value.trim();
+
+  if (window._fileRaw) {
+    raw = window._fileRaw;
+  } else if (pasteVal) {
+    raw = pasteVal;
+  } else {
+    showErr('Please upload a CSV file or paste your transactions first.');
+    return;
+  }
+
+  const txns = parseTransactions(raw);
+  if (txns.length === 0) {
+    showErr('Could not find any transactions. Make sure your CSV has columns for date, description, and amount.');
+    return;
+  }
+
+  allTx = txns;
+  renderDash(txns);
+}
+
+// ── RENDER ───────────────────────────────────────────────────────
+function renderDash(txns) {
+  document.getElementById('upload-screen').style.display = 'none';
+  document.getElementById('dash-screen').style.display = 'block';
+  document.getElementById('dash-screen').offsetHeight; // force reflow
+
+  const income  = txns.filter(t=>t.type==='income');
+  const expense = txns.filter(t=>t.type==='expense');
+  const totalIn  = income.reduce((s,t)=>s+t.amount,0);
+  const totalExp = expense.reduce((s,t)=>s+t.amount,0);
+  const net = totalIn - totalExp;
+  const savRate = totalIn > 0 ? ((net/totalIn)*100).toFixed(1) : '0';
+  const avgExp = expense.length > 0 ? totalExp/expense.length : 0;
+
+  // Period
+  const dates = txns.map(t=>t.date).filter(Boolean);
+  if (dates.length) document.getElementById('d-period').textContent = dates[0] + ' — ' + dates[dates.length-1];
+
+  // Primary KPIs
+  document.getElementById('k-income').textContent   = fmt(totalIn);
+  document.getElementById('k-expense').textContent  = fmt(totalExp);
+  document.getElementById('k-income-n').textContent  = income.length + ' credits';
+  document.getElementById('k-expense-n').textContent = expense.length + ' debits';
+  const netEl = document.getElementById('k-net');
+  netEl.textContent = (net>=0?'+':'')+fmt(net);
+  netEl.className = 'kpi-val '+(net>=0?'g':'r');
+  document.getElementById('k-net-s').textContent = 'savings rate '+savRate+'%';
+  document.getElementById('k-count').textContent = txns.length;
+  document.getElementById('k-avg').textContent = 'avg expense '+fmt(avgExp);
+
+  // Category totals
+  const catMap = {};
+  expense.forEach(t => { catMap[t.category] = (catMap[t.category]||0) + t.amount; });
+  const cats = Object.entries(catMap).sort((a,b)=>b[1]-a[1]);
+
+  // Secondary KPIs
+  if (cats.length) {
+    document.getElementById('k-top-cat').textContent = cats[0][0] + ' · ' + fmt(cats[0][1]);
+  }
+
+  // Top day
+  const dayMap = {};
+  expense.forEach(t=>{ if(t.date) dayMap[t.date]=(dayMap[t.date]||0)+t.amount; });
+  const topDay = Object.entries(dayMap).sort((a,b)=>b[1]-a[1])[0];
+  if (topDay) document.getElementById('k-top-day').textContent = topDay[0] + ' · ' + fmt(topDay[1]);
+
+  // Recurring (appears 2+ times)
+  const descCount = {};
+  expense.forEach(t=>{ descCount[t.desc]=(descCount[t.desc]||0)+1; });
+  const recurring = Object.entries(descCount).filter(([,n])=>n>=2).length;
+  document.getElementById('k-recurring').textContent = recurring + ' detected';
+
+  // ── BAR CHART ──
+  if (barC) barC.destroy();
+  const barColors = cats.slice(0,8).map(([c])=>cc(c));
+  document.getElementById('bar-leg').innerHTML = cats.slice(0,8).map(([c])=>
+    `<span><span class="ldot" style="background:${cc(c)}"></span>${c}</span>`).join('');
+  barC = new Chart(document.getElementById('barC'), {
+    type:'bar',
+    data:{ labels:cats.slice(0,8).map(([c])=>c), datasets:[{
+      data:cats.slice(0,8).map(([,v])=>v),
+      backgroundColor:barColors, borderWidth:0, borderRadius:5
+    }]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:{callbacks:{label:c=>' '+fmt(c.raw)}}},
+      scales:{
+        x:{grid:{display:false}, ticks:{color:'#A09890',font:{family:'DM Mono',size:10},maxRotation:30}},
+        y:{grid:{color:'#EDEAE3'}, ticks:{color:'#A09890',font:{family:'DM Mono',size:10},callback:v=>fmt(v)}}
+      }
+    }
+  });
+
+  // ── PIE CHART ──
+  if (pieC) pieC.destroy();
+  const top6 = cats.slice(0,6);
+  const pieTotal = top6.reduce((s,[,v])=>s+v,0);
+  document.getElementById('pie-leg').innerHTML = top6.map(([c,v])=>
+    `<span><span class="ldot" style="background:${cc(c)}"></span>${c} ${pieTotal>0?((v/pieTotal)*100).toFixed(0):'0'}%</span>`).join('');
+  pieC = new Chart(document.getElementById('pieC'), {
+    type:'doughnut',
+    data:{ labels:top6.map(([c])=>c), datasets:[{
+      data:top6.map(([,v])=>v),
+      backgroundColor:top6.map(([c])=>cc(c)),
+      borderWidth:2, borderColor:'#fff'
+    }]},
+    options:{
+      responsive:true, maintainAspectRatio:false, cutout:'62%',
+      plugins:{legend:{display:false}, tooltip:{callbacks:{label:c=>' '+fmt(c.raw)}}}
+    }
+  });
+
+  // ── LINE CHART (daily) ──
+  if (lineC) lineC.destroy();
+  const dateInc={}, dateExp={};
+  txns.forEach(t=>{
+    if (!t.date) return;
+    if (t.type==='income') dateInc[t.date]=(dateInc[t.date]||0)+t.amount;
+    else dateExp[t.date]=(dateExp[t.date]||0)+t.amount;
+  });
+  const allDates = [...new Set(txns.map(t=>t.date).filter(Boolean))].sort();
+  lineC = new Chart(document.getElementById('lineC'), {
+    type:'line',
+    data:{
+      labels: allDates,
+      datasets:[
+        { label:'Income',  data:allDates.map(d=>dateInc[d]||0), borderColor:'#1A6647', backgroundColor:'rgba(26,102,71,0.07)', tension:0.4, fill:true, pointRadius:3, pointBackgroundColor:'#1A6647', borderDash:[] },
+        { label:'Expenses',data:allDates.map(d=>dateExp[d]||0), borderColor:'#B02828', backgroundColor:'rgba(176,40,40,0.07)', tension:0.4, fill:true, pointRadius:3, pointBackgroundColor:'#B02828', borderDash:[4,3] }
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:{callbacks:{label:c=>' '+fmt(c.raw)}}},
+      scales:{
+        x:{grid:{display:false}, ticks:{color:'#A09890',font:{family:'DM Mono',size:10},maxTicksLimit:10}},
+        y:{grid:{color:'#EDEAE3'}, ticks:{color:'#A09890',font:{family:'DM Mono',size:10},callback:v=>fmt(v)}}
+      }
+    }
+  });
+
+  // ── INSIGHTS ──
+  const insights = [];
+  if (cats.length) insights.push({icon:'🏆', title:'Biggest spend', text:`Your top spending category is <strong>${cats[0][0]}</strong> at ${fmt(cats[0][1])}, which is ${totalExp>0?((cats[0][1]/totalExp)*100).toFixed(0):'0'}% of total expenses.`});
+  if (net >= 0) insights.push({icon:'✅', title:'Positive balance', text:`You saved ${fmt(net)} this period — a ${savRate}% savings rate. Great job staying in the green!`});
+  else insights.push({icon:'⚠️', title:'Overspending alert', text:`Expenses exceeded income by ${fmt(Math.abs(net))}. Consider reviewing your ${cats[0]?cats[0][0]:'top'} spending.`});
+  if (recurring > 0) insights.push({icon:'🔁', title:'Recurring charges', text:`${recurring} recurring expense${recurring>1?'s':''} detected. Review subscriptions to find savings.`});
+  if (cats.length > 1) insights.push({icon:'💡', title:'Spending spread', text:`You spent across ${cats.length} categories. Top 2 — ${cats[0][0]} and ${cats[1]?cats[1][0]:'—'} — account for ${totalExp>0?(((cats[0][1]+(cats[1]?cats[1][1]:0))/totalExp)*100).toFixed(0):'0'}% of expenses.`});
+  if (avgExp > 0) insights.push({icon:'📊', title:'Average transaction', text:`Your average expense is ${fmt(avgExp)}. ${avgExp>50?'Several large purchases are pulling this up.':'Most spending is in small daily transactions.'}`});
+  if (topDay) insights.push({icon:'📅', title:'Biggest spending day', text:`Your highest spending day was ${topDay[0]} with ${fmt(topDay[1])} in expenses.`});
+
+  document.getElementById('insights-grid').innerHTML = insights.map(i=>
+    `<div class="insight"><div class="insight-icon">${i.icon}</div><div class="insight-text"><strong>${i.title}</strong>${i.text}</div></div>`
+  ).join('');
+
+  // ── TABLE ──
+  renderTable(allTx);
+}
+
+function renderTable(txns) {
+  document.getElementById('tx-body').innerHTML = txns.map(t => {
+    const col = cc(t.category);
+    const bg = col+'22';
+    return `<tr>
+      <td class="tx-date">${t.date||'—'}</td>
+      <td>${t.desc||'—'}</td>
+      <td><span class="cat-tag" style="background:${bg};color:${col}">${t.category}</span></td>
+      <td class="amt ${t.type==='income'?'inc':'exp'}">${t.type==='income'?'+':'−'}${fmt(t.amount)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function filterTx(type, btn) {
+  document.querySelectorAll('.filt-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderTable(type==='all' ? allTx : allTx.filter(t=>t.type===type));
+}
+
+function fmt(n) {
+  if (n===undefined||n===null) return '—';
+  return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:0,maximumFractionDigits:0}).format(n);
+}
+
+function reset() {
+  window._fileRaw = null;
+  allTx = [];
+  document.getElementById('file-in').value = '';
+  document.getElementById('paste').value = '';
+  document.getElementById('dz-hint').textContent = 'Supports any bank CSV export';
+  document.getElementById('dz').style.borderColor = '';
+  document.getElementById('dz').style.background = '';
+  document.getElementById('upload-screen').style.display = 'block';
+  document.getElementById('dash-screen').style.display = 'none';
+}
+
+// ── FILE DRAG & DROP ─────────────────────────────────────────────
+const dz = document.getElementById('dz');
+dz.addEventListener('dragover', e=>{e.preventDefault();dz.classList.add('over')});
+dz.addEventListener('dragleave', ()=>dz.classList.remove('over'));
+dz.addEventListener('drop', e=>{
+  e.preventDefault(); dz.classList.remove('over');
+  const f = e.dataTransfer.files[0];
+  if (f) loadFile(f);
+});
+document.getElementById('file-in').addEventListener('change', function(){
+  if (this.files[0]) loadFile(this.files[0]);
+});
+
+function loadFile(f) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    window._fileRaw = e.target.result;
+    document.getElementById('dz').style.borderColor = 'var(--green)';
+    document.getElementById('dz').style.background = 'var(--green-bg)';
+    document.getElementById('dz-hint').textContent = '✓ ' + f.name + ' — click Analyze to continue';
+  };
+  reader.readAsText(f);
+}
+</script>
+</body>
+</html>
